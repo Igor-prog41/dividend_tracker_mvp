@@ -1,3 +1,30 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import DividendPayout, Position, Security
+
+
+@admin.register(Security)
+class SecurityAdmin(admin.ModelAdmin):
+    list_display = ("symbol", "name", "currency", "last_price", "price_date")
+    search_fields = ("symbol", "name")
+
+
+@admin.register(DividendPayout)
+class DividendPayoutAdmin(admin.ModelAdmin):
+    list_display = (
+        "security",
+        "ex_date",
+        "pay_date",
+        "amount",
+        "kind",
+        "status",
+    )
+    list_filter = ("kind", "status")
+    search_fields = ("security__symbol",)
+    ordering = ("-ex_date",)
+
+
+@admin.register(Position)
+class PositionAdmin(admin.ModelAdmin):
+    list_display = ("user", "security", "quantity")
+    search_fields = ("user__username", "security__symbol")
