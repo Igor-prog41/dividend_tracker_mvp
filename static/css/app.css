@@ -1,0 +1,178 @@
+/* Dividend Tracker styles. One file, variables first, components below.
+   Dark theme is the default; the header button switches to light and
+   the choice is kept in localStorage. Same palette as the Android
+   client, inverted for light. */
+
+:root, :root[data-theme="dark"] {
+  --bg: #0f1419;
+  --surface: #1a2129;
+  --surface-2: #222c37;
+  --text: #e8eef4;
+  --muted: #93a3b3;
+  --border: #2e3a47;
+  --accent: #3fb96f;
+  --on-accent: #08130c;
+  --declared: #3fb96f;
+  --estimated: #e3b341;
+  --estimated-dark: #c79a2e;
+  --gridline: #26313d;
+  --separator: rgba(147, 163, 179, 0.75);
+  --radius: 12px;
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #e8edf1;
+  --text: #16202a;
+  --muted: #5b6b7a;
+  --border: #cfd8e0;
+  --accent: #1e7a45;
+  --on-accent: #ffffff;
+  --declared: #2e9e5b;
+  --estimated: #d9a52b;
+  --estimated-dark: #b8860b;
+  --gridline: #dde4ea;
+  --separator: rgba(91, 107, 122, 0.8);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Layout */
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 16px; padding: 14px 20px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.brand { color: var(--text); font-weight: 700; font-size: 1.1rem; }
+.topbar nav { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.who { color: var(--muted); }
+.inline { display: inline; }
+.linklike {
+  background: none; border: none; color: var(--accent);
+  font: inherit; cursor: pointer; padding: 0;
+}
+
+.page { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+.footer {
+  max-width: 960px; margin: 0 auto 32px; padding: 0 16px;
+  color: var(--muted); font-size: 0.85rem;
+}
+.messages { max-width: 960px; margin: 16px auto 0; padding: 0 16px; }
+.msg {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 14px;
+}
+
+/* Components */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px; margin-bottom: 16px;
+}
+.card.narrow { max-width: 560px; margin: 48px auto; }
+.card h1 { margin-top: 0; font-size: 1.4rem; }
+.card h2 { margin: 0; font-size: 1.1rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.row { display: flex; align-items: center; gap: 12px; }
+.between { justify-content: space-between; }
+.badge {
+  background: var(--surface-2); border: 1px solid var(--border);
+  color: var(--muted); border-radius: 999px; padding: 2px 10px;
+  font-size: 0.8rem;
+}
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.btn {
+  display: inline-block; padding: 9px 16px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text); cursor: pointer; font: inherit;
+}
+.btn:hover { text-decoration: none; border-color: var(--accent); }
+.btn.primary {
+  background: var(--accent); border-color: var(--accent);
+  color: var(--on-accent); font-weight: 600;
+}
+.btn.small { padding: 5px 12px; font-size: 0.9rem; }
+
+/* Cabinet totals card at the top */
+.totals-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px; margin-top: 8px;
+}
+.total-value { font-size: 1.5rem; font-weight: 700; margin-top: 2px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; }
+table.positions { width: 100%; border-collapse: collapse; margin-top: 12px; }
+table.positions th, table.positions td {
+  text-align: left; padding: 10px 8px;
+  border-bottom: 1px solid var(--border); vertical-align: top;
+}
+table.positions th { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+table.positions .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.payout-rows { margin-top: 4px; }
+table.payout-rows td { padding: 7px 8px; }
+table.payout-rows tr:last-child td { border-bottom: none; }
+.payout-date { width: 90px; color: var(--muted); white-space: nowrap; }
+
+/* Status dots and legend */
+.dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  margin-right: 6px; vertical-align: baseline;
+}
+.dot.declared { background: var(--declared); }
+.dot.estimated { background: var(--estimated); }
+.legend { color: var(--muted); }
+.legend .dot { margin-left: 12px; }
+.legend .dot:first-child { margin-left: 0; }
+
+/* Forecast chart: server-rendered SVG on a calendar axis */
+.chart-wrap { margin: 12px 0 4px; }
+.chart-svg { display: block; width: 100%; height: auto; }
+.chart-svg .gridline { stroke: var(--gridline); stroke-width: 1; }
+.chart-svg .axis-line { stroke: var(--border); stroke-width: 1; }
+.chart-svg .month-separator { stroke: var(--separator); stroke-width: 2; }
+.chart-svg .axis-label {
+  fill: var(--muted); font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-svg .month-label {
+  fill: var(--text); font-size: 17px; font-weight: 600;
+}
+.chart-svg .bar-declared { fill: var(--declared); }
+/* Estimated bars get fill="url(#hatch-<months>)" inline: pattern ids
+   must be unique per chart or hidden charts break the fill. */
+.chart-svg .hatch-bg { fill: var(--estimated); }
+.chart-svg .hatch-fg { fill: var(--estimated-dark); }
+
+/* Forms */
+form label { display: block; margin-bottom: 14px; color: var(--muted); }
+form input {
+  display: block; width: 100%; margin-top: 6px; padding: 10px 12px;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; font: inherit;
+}
+form input:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+
+/* 12-month chart: weekly columns on wide screens, one monthly
+   column on narrow screens (both rendered, CSS swaps them). */
+.chart-narrow { display: none; }
+
+@media (max-width: 640px) {
+  .card { padding: 14px; }
+  .total-value { font-size: 1.25rem; }
+  .chart-wide { display: none; }
+  .chart-narrow { display: block; }
+}

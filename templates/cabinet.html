@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Cabinet — Dividend Tracker{% endblock %}
+{% block content %}
+
+{% comment %}Totals first, as approved on Android: the summary card
+sits at the top, the position list below it.{% endcomment %}
+<section class="card totals">
+  <div class="row between">
+    <h1>Cabinet</h1>
+    <span class="badge">Demo portfolio</span>
+  </div>
+  <div class="totals-grid">
+    <div>
+      <div class="muted small">Current market value</div>
+      <div class="total-value">{{ total_value }}</div>
+    </div>
+    <div>
+      <div class="muted small">Expected dividends / year</div>
+      <div class="total-value">{{ total_year }}</div>
+    </div>
+    <div>
+      <div class="muted small">Expected dividend yield</div>
+      <div class="total-value">{{ total_yield }}</div>
+    </div>
+  </div>
+  <div class="actions">
+    <a class="btn primary" href="{% url 'forecast' %}">Forecast payouts</a>
+  </div>
+</section>
+
+<section class="card">
+  <p class="muted small">Price is the last available close; the date in
+  brackets is the date that price is actual for, per ticker.
+  Changes are not saved for guests.</p>
+
+  <div class="table-wrap">
+  <table class="positions">
+    <thead>
+      <tr>
+        <th>Ticker</th><th class="num">Quantity</th><th class="num">Price</th>
+        <th class="num">Value</th><th class="num">Dividend yield</th>
+        <th>Next payout</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in positions %}
+      <tr>
+        <td><strong>{{ p.symbol }}</strong><br><span class="muted small">{{ p.name }}</span></td>
+        <td class="num">{{ p.quantity }}</td>
+        <td class="num">{{ p.price_label }}</td>
+        <td class="num">{{ p.value }}</td>
+        <td class="num">{{ p.yield_pct }}%</td>
+        <td><span class="dot {{ p.next_status }}"></span>{{ p.next_date }} · {{ p.next_amount }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <div class="actions">
+    <a class="btn primary" href="{% url 'forecast' %}">Forecast payouts</a>
+  </div>
+</section>
+{% endblock %}

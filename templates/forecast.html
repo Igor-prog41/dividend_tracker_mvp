@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Forecast — Dividend Tracker{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="row between">
+    <h1>Payout forecast</h1>
+    <div class="actions">
+      <a class="btn small{% if months == 3 %} primary{% endif %}" href="?months=3">3 mo</a>
+      <a class="btn small{% if months == 6 %} primary{% endif %}" href="?months=6">6 mo</a>
+      <a class="btn small{% if months == 12 %} primary{% endif %}" href="?months=12">12 mo</a>
+    </div>
+  </div>
+  <p class="legend">
+    <span class="dot declared"></span> Declared
+    <span class="dot estimated"></span> Estimated from history
+    <span class="muted">· Total for the period: {{ total }}</span>
+  </p>
+
+  {% comment %}Calendar-axis chart, geometry computed in views.py:
+  3 months daily columns, 6 and 12 months weekly (~4 per month).
+  At 12 months a monthly variant is rendered too; CSS shows it
+  only on narrow screens. Bars at real dates, gaps stay empty.{% endcomment %}
+  <div class="chart-wrap">
+  <svg class="chart-svg{% if chart_narrow %} chart-wide{% endif %}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ chart.width }} {{ chart.height }}"
+       role="img" aria-label="Payout chart">
+    <defs>
+      <pattern id="hatch-{{ months }}" width="7" height="7" patternTransform="rotate(45)"
+               patternUnits="userSpaceOnUse">
+        <rect width="7" height="7" class="hatch-bg"></rect>
+        <rect width="3.5" height="7" class="hatch-fg"></rect>
+      </pattern>
+    </defs>
+
+    {% for t in chart.ticks %}
+    <line class="gridline" x1="{{ chart.left }}" x2="{{ chart.right }}"
+          y1="{{ t.y }}" y2="{{ t.y }}"></line>
+    <text class="axis-label" x="{{ chart.left|add:'-8' }}" y="{{ t.y }}"
+          text-anchor="end" dominant-baseline="middle">{{ t.value }}</text>
+    {% endfor %}
+
+    {% for x in chart.separators %}
+    <line class="month-separator" x1="{{ x }}" x2="{{ x }}"
+          y1="{{ chart.top }}" y2="{{ chart.baseline }}"></line>
+    {% endfor %}
+
+    {% for b in chart.bars %}
+    <g>
+      <title>{{ b.title }}</title>
+      {% if b.estimated_h > 0 %}
+      <rect class="bar-estimated" fill="url(#hatch-{{ months }})"
+            x="{{ b.x }}" y="{{ b.estimated_y }}"
+            width="{{ b.w }}" height="{{ b.estimated_h }}"></rect>
+      {% endif %}
+      {% if b.declared_h > 0 %}
+      <rect class="bar-declared" x="{{ b.x }}" y="{{ b.declared_y }}"
+            width="{{ b.w }}" height="{{ b.declared_h }}"></rect>
+      {% endif %}
+    </g>
+    {% endfor %}
+
+    <line class="axis-line" x1="{{ chart.left }}" x2="{{ chart.right }}"
+          y1="{{ chart.baseline }}" y2="{{ chart.baseline }}"></line>
+    {% for l in chart.labels %}
+    <text class="month-label" x="{{ l.x }}" y="{{ chart.baseline|add:'24' }}"
+          text-anchor="middle">{{ l.text }}</text>
+    {% endfor %}
+  </svg>
+  {% if chart_narrow %}
+  <svg class="chart-svg chart-narrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ chart_narrow.width }} {{ chart_narrow.height }}"
+       role="img" aria-label="Payout chart">
+    <defs>
+      <pattern id="hatch-{{ months }}-narrow" width="7" height="7" patternTransform="rotate(45)"
+               patternUnits="userSpaceOnUse">
+        <rect width="7" height="7" class="hatch-bg"></rect>
+        <rect width="3.5" height="7" class="hatch-fg"></rect>
+      </pattern>
+    </defs>
+
+    {% for t in chart_narrow.ticks %}
+    <line class="gridline" x1="{{ chart_narrow.left }}" x2="{{ chart_narrow.right }}"
+          y1="{{ t.y }}" y2="{{ t.y }}"></line>
+    <text class="axis-label" x="{{ chart_narrow.left|add:'-8' }}" y="{{ t.y }}"
+          text-anchor="end" dominant-baseline="middle">{{ t.value }}</text>
+    {% endfor %}
+
+    {% for x in chart_narrow.separators %}
+    <line class="month-separator" x1="{{ x }}" x2="{{ x }}"
+          y1="{{ chart_narrow.top }}" y2="{{ chart_narrow.baseline }}"></line>
+    {% endfor %}
+
+    {% for b in chart_narrow.bars %}
+    <g>
+      <title>{{ b.title }}</title>
+      {% if b.estimated_h > 0 %}
+      <rect class="bar-estimated" fill="url(#hatch-{{ months }}-narrow)"
+            x="{{ b.x }}" y="{{ b.estimated_y }}"
+            width="{{ b.w }}" height="{{ b.estimated_h }}"></rect>
+      {% endif %}
+      {% if b.declared_h > 0 %}
+      <rect class="bar-declared" x="{{ b.x }}" y="{{ b.declared_y }}"
+            width="{{ b.w }}" height="{{ b.declared_h }}"></rect>
+      {% endif %}
+    </g>
+    {% endfor %}
+
+    <line class="axis-line" x1="{{ chart_narrow.left }}" x2="{{ chart_narrow.right }}"
+          y1="{{ chart_narrow.baseline }}" y2="{{ chart_narrow.baseline }}"></line>
+    {% for l in chart_narrow.labels %}
+    <text class="month-label" x="{{ l.x }}" y="{{ chart_narrow.baseline|add:'24' }}"
+          text-anchor="middle">{{ l.text }}</text>
+    {% endfor %}
+  </svg>
+  {% endif %}
+  </div>
+</section>
+
+{% comment %}One card per month, one row per payout inside it.{% endcomment %}
+{% for card in month_cards %}
+<section class="card month-card">
+  <div class="row between">
+    <h2>{{ card.label }}</h2>
+    <strong>{{ card.subtotal }}</strong>
+  </div>
+  {% if card.rows %}
+  <table class="positions payout-rows">
+    <tbody>
+      {% for r in card.rows %}
+      <tr>
+        <td class="payout-date">{{ r.date }}</td>
+        <td><span class="dot {{ r.status }}"></span>{{ r.symbol }}</td>
+        <td class="num">{{ r.amount }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted small">No payouts this month.</p>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

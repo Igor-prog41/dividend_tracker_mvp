@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dividend Tracker{% endblock %}</title>
+  {% load static %}
+  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32"
+        href="{% static 'favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="16x16"
+        href="{% static 'favicon-16.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script>
+    // Apply the saved theme before first paint, dark is the default.
+    try {
+      var saved = localStorage.getItem("dt-theme");
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.setAttribute("data-theme", saved);
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{% url 'home' %}">Dividend Tracker</a>
+    <nav>
+      <a href="{% url 'cabinet' %}">Cabinet</a>
+      <a href="{% url 'forecast' %}">Forecast</a>
+      {% if user.is_authenticated %}
+        <span class="who">{{ user.username }}</span>
+        <form method="post" action="{% url 'logout' %}" class="inline">
+          {% csrf_token %}<button type="submit" class="linklike">Log out</button>
+        </form>
+      {% else %}
+        <a href="{% url 'login' %}">Sign in</a>
+        <a href="{% url 'register' %}">Register</a>
+      {% endif %}
+      <button type="button" id="theme-toggle" class="btn small"
+              aria-label="Switch colour theme">Light</button>
+    </nav>
+  </header>
+
+  {% if messages %}
+    <div class="messages">
+      {% for message in messages %}<p class="msg">{{ message }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    {% block footer %}Demo data, not actual quotes. Dividend estimates
+    are not a guarantee of future payouts.{% endblock %}
+  </footer>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var btn = document.getElementById("theme-toggle");
+      function label() {
+        btn.textContent =
+          root.getAttribute("data-theme") === "dark" ? "Light" : "Dark";
+      }
+      btn.addEventListener("click", function () {
+        var next =
+          root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        try { localStorage.setItem("dt-theme", next); } catch (e) {}
+        label();
+      });
+      label();
+    })();
+  </script>
+</body>
+</html>

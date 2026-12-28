@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sign in — Dividend Tracker{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Sign in</h1>
+  <form method="post">
+    {% csrf_token %}
+    <label>Username
+      <input type="text" name="username" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <div class="actions">
+      <button type="submit" class="btn primary">Sign in</button>
+      <a class="btn" href="{% url 'register' %}">Register</a>
+    </div>
+  </form>
+  <p class="muted small">No account yet? Continue as guest from the
+  <a href="{% url 'home' %}">home page</a>.</p>
+</section>
+{% endblock %}

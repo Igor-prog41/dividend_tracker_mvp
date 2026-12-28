@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Dividend Tracker — sign in{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>See your dividends coming</h1>
+  <p class="muted">Enter tickers and quantities, get a payout forecast
+  for the next 3, 6 or 12 months. Declared payouts in green,
+  estimated ones in yellow.</p>
+  <div class="actions">
+    <a class="btn primary" href="{% url 'cabinet' %}">Continue as guest</a>
+    <a class="btn" href="{% url 'login' %}">Sign in</a>
+    <a class="btn" href="{% url 'register' %}">Register</a>
+  </div>
+  <p class="muted small">Guests see a demo portfolio. Registering saves
+  your combination.</p>
+</section>
+{% endblock %}
