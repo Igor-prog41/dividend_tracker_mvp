@@ -1,9 +1,15 @@
 from calendar import monthrange
 from datetime import date, timedelta
+from decimal import Decimal
 from math import ceil, log10
 
+from django.contrib.auth import login, logout
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from .forms import LoginForm, RegistrationForm
+from .models import Position, Security
 
 # Demo data for step B. Replaced by database + provider import in step 2.
 # Same demo portfolio as the Android client. price_date is per ticker:
@@ -58,6 +64,60 @@ MONTH_FULL = ["January", "February", "March", "April", "May", "June",
               "December"]
 
 
+DEMO_BY_SYMBOL = {p["symbol"]: p for p in DEMO_POSITIONS}
+GUEST_SESSION_KEY = "guest_quantities"
+
+
+def default_quantities():
+    return {p["symbol"]: p["quantity"] for p in DEMO_POSITIONS}
+
+
+def guest_quantities(request):
+    """Guest combination lives in the session, like a shop cart."""
+    stored = request.session.get(GUEST_SESSION_KEY)
+    if stored is None:
+        stored = default_quantities()
+        request.session[GUEST_SESSION_KEY] = stored
+    return dict(stored)
+
+
+def current_quantities(request):
+    """Quantities to show: own Position rows for a signed-in user,
+    the session combination for a guest. A signed-in user with no
+    positions yet (registered before this step) sees the demo set;
+    the first quantity change saves it as their own rows."""
+    if request.user.is_authenticated:
+        rows = Position.objects.filter(user=request.user)
+        quantities = {row.security.symbol: row.quantity for row in rows}
+        return quantities or default_quantities()
+    return guest_quantities(request)
+
+
+def save_quantity(user, symbol, quantity):
+    """Write one quantity to the user's own Position row."""
+    demo = DEMO_BY_SYMBOL.get(symbol, {})
+    security, _ = Security.objects.get_or_create(
+        symbol=symbol,
+        defaults={
+            "name": demo.get("name", symbol),
+            "security_type": (
+                "etf" if symbol in ("TQCD.TO", "VDY.TO") else "stock"
+            ),
+            "currency": "CAD",
+            "last_price": (
+                Decimal(str(demo["price"])) if "price" in demo else None
+            ),
+        },
+    )
+    if quantity <= 0:
+        Position.objects.filter(user=user, security=security).delete()
+    else:
+        Position.objects.update_or_create(
+            user=user, security=security,
+            defaults={"quantity": quantity},
+        )
+
+
 def money(value):
     return f"${value:,.2f}"
 
@@ -74,18 +134,22 @@ def payout_date(start, month_offset, day):
                 min(day, monthrange(month.year, month.month)[1]))
 
 
-def forecast_payouts(months, start=None):
+def forecast_payouts(months, start=None, quantities=None):
     """One entry per payout, declared only for the announced next one."""
     start = start or date.today().replace(day=1)
+    quantities = default_quantities() if quantities is None else quantities
     payouts = []
     for p in DEMO_POSITIONS:
+        quantity = quantities.get(p["symbol"], 0)
+        if quantity <= 0:
+            continue
         month, first = p["next_month"], True
         while month < months:
             payouts.append({
                 "symbol": p["symbol"],
                 "date": payout_date(start, month, p["payout_day"]),
                 "month_offset": month,
-                "amount": p["quantity"] * p["dividend"],
+                "amount": quantity * p["dividend"],
                 "status": "declared" if first and p["next_declared"]
                           else "estimated",
             })
@@ -200,39 +264,69 @@ def home(request):
 
 
 def login_view(request):
-    return render(request, "registration/login.html")
+    if request.user.is_authenticated:
+        return redirect("cabinet")
+    form = LoginForm(request, data=request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        login(request, form.get_user())
+        return redirect("cabinet")
+    return render(request, "registration/login.html", {"form": form})
 
 
 def register(request):
-    return render(request, "registration/register.html")
+    if request.user.is_authenticated:
+        return redirect("cabinet")
+    form = RegistrationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        # Capture the guest combination before login() touches the
+        # session, then carry it into the new account as Position rows.
+        carried = guest_quantities(request)
+        user = form.save()
+        for symbol, quantity in carried.items():
+            if quantity > 0:
+                save_quantity(user, symbol, quantity)
+        login(request, user)
+        request.session.pop(GUEST_SESSION_KEY, None)
+        return redirect("cabinet")
+    return render(request, "registration/register.html", {"form": form})
 
 
+@require_POST
 def logout_view(request):
-    return HttpResponse("Logout")
+    logout(request)
+    return redirect("home")
 
 
 def cabinet(request):
     start = date.today().replace(day=1)
+    quantities = current_quantities(request)
     positions, total_value, total_year = [], 0.0, 0.0
     for p in DEMO_POSITIONS:
-        value = p["quantity"] * p["price"]
-        annual = p["quantity"] * p["dividend"] * (12 // p["frequency_months"])
+        quantity = quantities.get(p["symbol"], 0)
+        if quantity <= 0:
+            continue
+        value = quantity * p["price"]
+        annual = quantity * p["dividend"] * (12 // p["frequency_months"])
         total_value += value
         total_year += annual
         next_date = payout_date(start, p["next_month"], p["payout_day"])
         positions.append({
             **p,
+            "quantity": quantity,
             "price_label": f"${p['price']:,.2f} ({p['price_date']})",
             "value": money(value),
             "next_date": f"{MONTH_NAMES[next_date.month - 1]} {next_date.day}",
-            "next_amount": money(p["quantity"] * p["dividend"]),
+            "next_amount": money(quantity * p["dividend"]),
             "next_status": "declared" if p["next_declared"] else "estimated",
         })
     context = {
         "positions": positions,
+        "is_guest": not request.user.is_authenticated,
         "total_value": money(total_value),
         "total_year": money(total_year),
-        "total_yield": f"{total_year / total_value * 100:.1f}%",
+        "total_yield": (
+            f"{total_year / total_value * 100:.1f}%" if total_value else "—"
+        ),
     }
     return render(request, "cabinet.html", context)
 
@@ -241,8 +335,35 @@ def add_position(request):
     return HttpResponse("Add position")
 
 
+@require_POST
 def change_quantity(request, symbol):
-    return HttpResponse(f"Change quantity: {symbol}")
+    """Plus/minus one share. Guests change the session combination,
+    signed-in users change only their own Position row. Reaching
+    zero removes the row (the template asks for confirmation)."""
+    symbol = symbol.upper()
+    if symbol not in DEMO_BY_SYMBOL:
+        return HttpResponse("Unknown ticker", status=404)
+    quantities = current_quantities(request)
+    delta = 1 if request.POST.get("action") == "inc" else -1
+    quantity = max(0, quantities.get(symbol, 0) + delta)
+    if request.user.is_authenticated:
+        # First change for a user with no rows yet: save the whole
+        # demo set as their own, so the cabinet does not collapse
+        # to a single row.
+        if not Position.objects.filter(user=request.user).exists():
+            for sym, qty in quantities.items():
+                if qty > 0:
+                    save_quantity(request.user, sym, qty)
+        save_quantity(request.user, symbol, quantity)
+    else:
+        stored = guest_quantities(request)
+        if quantity > 0:
+            stored[symbol] = quantity
+        else:
+            stored.pop(symbol, None)
+        request.session[GUEST_SESSION_KEY] = stored
+    # The cabinet template restores the scroll position itself.
+    return redirect("cabinet")
 
 
 def delete_position(request, symbol):
@@ -254,7 +375,7 @@ def forecast(request):
     if months not in (3, 6, 12):
         months = 6
     start = date.today().replace(day=1)
-    payouts = forecast_payouts(months, start)
+    payouts = forecast_payouts(months, start, current_quantities(request))
 
     month_cards = []
     for offset in range(months):

@@ -5,11 +5,16 @@
   <h1>Sign in</h1>
   <form method="post">
     {% csrf_token %}
-    <label>Username
-      <input type="text" name="username" autocomplete="username" required>
+    {% if form.non_field_errors %}
+      <div class="form-errors">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <label>{{ form.username.label }}
+      {{ form.username }}
+      {{ form.username.errors }}
     </label>
-    <label>Password
-      <input type="password" name="password" autocomplete="current-password" required>
+    <label>{{ form.password.label }}
+      {{ form.password }}
+      {{ form.password.errors }}
     </label>
     <div class="actions">
       <button type="submit" class="btn primary">Sign in</button>

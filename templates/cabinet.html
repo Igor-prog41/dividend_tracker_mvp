@@ -7,7 +7,7 @@ sits at the top, the position list below it.{% endcomment %}
 <section class="card totals">
   <div class="row between">
     <h1>Cabinet</h1>
-    <span class="badge">Demo portfolio</span>
+    <span class="badge">{% if is_guest %}Demo portfolio{% else %}Your portfolio{% endif %}</span>
   </div>
   <div class="totals-grid">
     <div>
@@ -31,7 +31,9 @@ sits at the top, the position list below it.{% endcomment %}
 <section class="card">
   <p class="muted small">Price is the last available close; the date in
   brackets is the date that price is actual for, per ticker.
-  Changes are not saved for guests.</p>
+  {% if is_guest %}You are a guest: quantity changes live in this
+  browser session only and are carried into your account when you
+  register.{% else %}Quantity changes are saved to your account.{% endif %}</p>
 
   <div class="table-wrap">
   <table class="positions">
@@ -44,9 +46,24 @@ sits at the top, the position list below it.{% endcomment %}
     </thead>
     <tbody>
       {% for p in positions %}
-      <tr>
+      <tr id="row-{{ p.symbol }}">
         <td><strong>{{ p.symbol }}</strong><br><span class="muted small">{{ p.name }}</span></td>
-        <td class="num">{{ p.quantity }}</td>
+        <td class="num">
+          <form method="post" class="inline qty-form"
+                action="{% url 'change_quantity' p.symbol %}"
+                {% if p.quantity == 1 %}onsubmit="return confirm('Remove {{ p.symbol }} from the portfolio?')"{% endif %}>
+            {% csrf_token %}
+            <button type="submit" name="action" value="dec"
+                    class="btn small" aria-label="One less">−</button>
+          </form>
+          {{ p.quantity }}
+          <form method="post" class="inline qty-form"
+                action="{% url 'change_quantity' p.symbol %}">
+            {% csrf_token %}
+            <button type="submit" name="action" value="inc"
+                    class="btn small" aria-label="One more">+</button>
+          </form>
+        </td>
         <td class="num">{{ p.price_label }}</td>
         <td class="num">{{ p.value }}</td>
         <td class="num">{{ p.yield_pct }}%</td>
@@ -61,4 +78,31 @@ sits at the top, the position list below it.{% endcomment %}
     <a class="btn primary" href="{% url 'forecast' %}">Forecast payouts</a>
   </div>
 </section>
+
+<script>
+  // Keep the scroll position across quantity changes: the form
+  // reloads the page, and without this the list jumps to the top
+  // (or, with an anchor, the row jumps to the top of the screen).
+  (function () {
+    var KEY = "dt-cabinet-scroll";
+    // Restore only after the whole page (footer included) is parsed:
+    // restoring earlier clamps the scroll to a not-yet-full height
+    // and the footer line drops out of view at the very bottom.
+    document.addEventListener("DOMContentLoaded", function () {
+      try {
+        var saved = sessionStorage.getItem(KEY);
+        if (saved !== null) {
+          sessionStorage.removeItem(KEY);
+          window.scrollTo(0, parseInt(saved, 10) || 0);
+        }
+      } catch (e) {}
+    });
+    document.querySelectorAll("form.qty-form").forEach(function (f) {
+      f.addEventListener("submit", function () {
+        try { sessionStorage.setItem(KEY, String(window.scrollY)); }
+        catch (e) {}
+      });
+    });
+  })();
+</script>
 {% endblock %}

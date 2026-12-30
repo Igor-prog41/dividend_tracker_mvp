@@ -5,17 +5,20 @@
   <h1>Register</h1>
   <form method="post">
     {% csrf_token %}
-    <label>Username
-      <input type="text" name="username" autocomplete="username" required>
+    {% if form.non_field_errors %}
+      <div class="form-errors">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <label>{{ form.email.label }}
+      {{ form.email }}
+      {{ form.email.errors }}
     </label>
-    <label>Email
-      <input type="email" name="email" autocomplete="email">
+    <label>{{ form.password1.label }}
+      {{ form.password1 }}
+      {{ form.password1.errors }}
     </label>
-    <label>Password
-      <input type="password" name="password1" autocomplete="new-password" required>
-    </label>
-    <label>Password again
-      <input type="password" name="password2" autocomplete="new-password" required>
+    <label>{{ form.password2.label }}
+      {{ form.password2 }}
+      {{ form.password2.errors }}
     </label>
     <div class="actions">
       <button type="submit" class="btn primary">Create account</button>
