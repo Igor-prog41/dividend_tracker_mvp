@@ -10,7 +10,20 @@ class Security(models.Model):
         STOCK = "stock", "Stock"
         ETF = "etf", "ETF"
 
-    symbol = models.CharField(max_length=20, unique=True)  # e.g. TD.TO
+    class Meta:
+        constraints = [
+
+            models.UniqueConstraint(
+
+                fields=["symbol", "exchange"],
+
+                name="unique_security_per_exchange",
+
+            ),
+
+        ]
+
+    symbol = models.CharField(max_length=20)  # e.g. TD.TO
     name = models.CharField(max_length=200, blank=True)
     security_type = models.CharField(
         max_length=10, choices=SecurityType, default=SecurityType.STOCK
