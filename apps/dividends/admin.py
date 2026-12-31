@@ -5,7 +5,8 @@ from .models import DividendPayout, Position, Security
 
 @admin.register(Security)
 class SecurityAdmin(admin.ModelAdmin):
-    list_display = ("symbol", "name", "currency", "last_price", "price_date")
+    list_display = ("symbol", "name", "exchange", "security_type", "currency", "last_price", "price_date")
+    list_filter = ("exchange", "security_type", "currency")
     search_fields = ("symbol", "name")
 
 
