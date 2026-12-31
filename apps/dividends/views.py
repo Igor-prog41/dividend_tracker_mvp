@@ -413,3 +413,8 @@ def forecast(request):
         "total": money(sum(p["amount"] for p in payouts)),
     }
     return render(request, "forecast.html", context)
+
+
+def about(request):
+    """About the project: what it is, how it is built, disclaimer."""
+    return render(request, "about.html")

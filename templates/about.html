@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}About — Dividend Tracker{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>About this project</h1>
+  <p>
+    Dividend Tracker is a what-if tool: enter quantities of dividend
+    stocks and ETFs and see the payouts expected over the next 3, 6 or
+    12 months, declared payouts in green and estimates from history in
+    yellow. It does not track a real account, past payouts are not
+    shown, and quantities are whole shares only.
+  </p>
+  <p>
+    Guests get a demo portfolio and can change quantities freely;
+    the combination lives in the browser session and is carried into
+    the account on registration. Registered users keep their own
+    positions, isolated from everyone else.
+  </p>
+  <h2>How it is built</h2>
+  <p>
+    One Django backend and one PostgreSQL database on Render serve
+    every client. Market data enters through provider adapters behind
+    one recording system; a separate write API for AI agents, each
+    with its own revocable key and an audit log, is planned last.
+    Prices keep no history: each security stores only the latest
+    price and the date it is actual for, shown next to the price.
+  </p>
+  <p>
+    <img src="{% static 'img/architecture.svg' %}"
+         alt="Architecture diagram"
+         style="max-width:100%;height:auto">
+  </p>
+  <h2>Status</h2>
+  <p>
+    Work in progress. Accounts, the guest flow, the cabinet and the
+    forecast chart work on demo data and are covered by tests that
+    run on every push. Live data import through provider adapters is
+    the next step; an Android client on the same API already exists
+    as a demo-data prototype.
+  </p>
+  <h2>Authorship</h2>
+  <p>
+    Developed by Igor with AI assistance (Muse). Architecture,
+    product decisions, and backend designed by the author; backend
+    code was drafted with the assistant and checked by hand. The
+    frontend — templates, CSS, and the chart — was built entirely
+    by Muse. Source code:
+    <a href="https://github.com/Igor-prog41/dividend_tracker_mvp">GitHub</a>.
+  </p>
+  <h2>Disclaimer</h2>
+  <p class="muted">
+    This is a personal hobby and portfolio project, not financial
+    advice. Demo data are not actual quotes. Dividend estimates are
+    extrapolations from payout history, not a guarantee of future
+    payouts; companies can raise, cut or suspend dividends at any
+    time. Prices can be delayed or stale, and the date each price is
+    actual for is shown next to it. Investment decisions are yours.
+  </p>
+</section>
+{% endblock %}

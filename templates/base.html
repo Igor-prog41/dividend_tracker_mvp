@@ -28,6 +28,7 @@
     <nav>
       <a href="{% url 'cabinet' %}">Cabinet</a>
       <a href="{% url 'forecast' %}">Forecast</a>
+      <a href="{% url 'about' %}">About</a>
       {% if user.is_authenticated %}
         <span class="who">{{ user.email|default:user.username }}</span>
         <form method="post" action="{% url 'logout' %}" class="inline">
