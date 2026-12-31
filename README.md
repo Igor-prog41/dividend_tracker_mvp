@@ -8,9 +8,10 @@ my account, and when?*
 Built with Python and Django. Server-rendered pages, custom CSS (no Bootstrap),
 a hand-drawn SVG chart, and almost no JavaScript.
 
-> Status: work in progress. Accounts, the guest flow, and the cabinet work
-> locally and are covered by tests. Deployment to Render is the current step;
-> live data import comes after that.
+> Status: work in progress, live at
+> [dividend-tracker-mvp.onrender.com](https://dividend-tracker-mvp.onrender.com/).
+> Accounts, the guest flow, and the cabinet work on demo data and are
+> covered by tests. Live data import is the next step.
 
 ## How it works
 
@@ -81,7 +82,7 @@ through environment variables.
 - [x] Email registration, sign-in, sign-out
 - [x] Guest session quantities with carry-over into an account
 - [x] Isolation tests in the repository
-- [ ] Deploy the skeleton to Render (in progress)
+- [x] Deploy the skeleton to Render with a separate Postgres database
 - [ ] Data import through provider adapters
 - [ ] Client API, then the Android client on top of it
 - [ ] Agent write API with audit log

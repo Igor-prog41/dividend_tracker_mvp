@@ -337,15 +337,24 @@ def add_position(request):
 
 @require_POST
 def change_quantity(request, symbol):
-    """Plus/minus one share. Guests change the session combination,
-    signed-in users change only their own Position row. Reaching
-    zero removes the row (the template asks for confirmation)."""
+    """Plus/minus one share, or set the quantity directly by typing
+    a number. Guests change the session combination, signed-in
+    users change only their own Position row. Reaching zero
+    removes the row (the template asks for confirmation)."""
     symbol = symbol.upper()
     if symbol not in DEMO_BY_SYMBOL:
         return HttpResponse("Unknown ticker", status=404)
     quantities = current_quantities(request)
-    delta = 1 if request.POST.get("action") == "inc" else -1
-    quantity = max(0, quantities.get(symbol, 0) + delta)
+    action = request.POST.get("action")
+    if action == "set":
+        try:
+            quantity = int(request.POST.get("quantity", ""))
+        except ValueError:
+            return redirect("cabinet")
+        quantity = max(0, min(quantity, 1_000_000))
+    else:
+        delta = 1 if action == "inc" else -1
+        quantity = max(0, quantities.get(symbol, 0) + delta)
     if request.user.is_authenticated:
         # First change for a user with no rows yet: save the whole
         # demo set as their own, so the cabinet does not collapse

@@ -110,6 +110,30 @@ class GuestTests(TestCase):
         self.assertEqual(quantities["VDY.TO"], 99)
         self.assertEqual(len(quantities), 10)
 
+    def test_guest_sets_quantity_by_typing(self):
+        self.client.get(reverse("cabinet"))
+        self.client.post(
+            reverse("change_quantity", args=["TD.TO"]),
+            {"action": "set", "quantity": "300"},
+        )
+        self.assertEqual(
+            self.client.session["guest_quantities"]["TD.TO"], 300
+        )
+        # Zero removes the row from the combination.
+        self.client.post(
+            reverse("change_quantity", args=["TD.TO"]),
+            {"action": "set", "quantity": "0"},
+        )
+        self.assertNotIn("TD.TO", self.client.session["guest_quantities"])
+        # Garbage input changes nothing.
+        self.client.post(
+            reverse("change_quantity", args=["RY.TO"]),
+            {"action": "set", "quantity": "abc"},
+        )
+        self.assertEqual(
+            self.client.session["guest_quantities"]["RY.TO"], 40
+        )
+
     def test_unknown_ticker_404(self):
         response = self.client.post(
             reverse("change_quantity", args=["XXX.TO"]), {"action": "inc"}

@@ -56,7 +56,17 @@ sits at the top, the position list below it.{% endcomment %}
             <button type="submit" name="action" value="dec"
                     class="btn small" aria-label="One less">−</button>
           </form>
-          {{ p.quantity }}
+          <form method="post" class="inline qty-form"
+                action="{% url 'change_quantity' p.symbol %}"
+                onsubmit="return this.quantity.value !== '0' || confirm('Remove {{ p.symbol }} from the portfolio?')">
+            {% csrf_token %}
+            <input type="number" name="quantity" value="{{ p.quantity }}"
+                   min="0" max="1000000" step="1" inputmode="numeric"
+                   style="width:5.5em;text-align:right"
+                   aria-label="Quantity of {{ p.symbol }}">
+            <button type="submit" name="action" value="set"
+                    class="btn small">Set</button>
+          </form>
           <form method="post" class="inline qty-form"
                 action="{% url 'change_quantity' p.symbol %}">
             {% csrf_token %}
