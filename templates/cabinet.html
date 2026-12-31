@@ -49,29 +49,16 @@ sits at the top, the position list below it.{% endcomment %}
       <tr id="row-{{ p.symbol }}">
         <td><strong>{{ p.symbol }}</strong><br><span class="muted small">{{ p.name }}</span></td>
         <td class="num">
-          <form method="post" class="inline qty-form"
-                action="{% url 'change_quantity' p.symbol %}"
-                {% if p.quantity == 1 %}onsubmit="return confirm('Remove {{ p.symbol }} from the portfolio?')"{% endif %}>
-            {% csrf_token %}
-            <button type="submit" name="action" value="dec"
-                    class="btn small" aria-label="One less">−</button>
-          </form>
-          <form method="post" class="inline qty-form"
+          <form method="post" class="inline qty-form" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"
                 action="{% url 'change_quantity' p.symbol %}"
                 onsubmit="return this.quantity.value !== '0' || confirm('Remove {{ p.symbol }} from the portfolio?')">
             {% csrf_token %}
-            <input type="number" name="quantity" value="{{ p.quantity }}"
-                   min="0" max="1000000" step="1" inputmode="numeric"
-                   style="width:5.5em;text-align:right"
+            <input type="text" name="quantity" value="{{ p.quantity }}"
+                   inputmode="numeric" pattern="[0-9]*"
+                   style="width:4em;text-align:right;padding:4px 6px;margin:0"
                    aria-label="Quantity of {{ p.symbol }}">
             <button type="submit" name="action" value="set"
                     class="btn small">Set</button>
-          </form>
-          <form method="post" class="inline qty-form"
-                action="{% url 'change_quantity' p.symbol %}">
-            {% csrf_token %}
-            <button type="submit" name="action" value="inc"
-                    class="btn small" aria-label="One more">+</button>
           </form>
         </td>
         <td class="num">{{ p.price_label }}</td>
