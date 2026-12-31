@@ -1,4 +1,4 @@
-name: Tests
+name: Tests and deploy
 
 on:
   push:
@@ -21,3 +21,12 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run tests
         run: python manage.py test
+
+  deploy:
+    # Only after green tests, and only for pushes to main.
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        run: curl -fsS "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
