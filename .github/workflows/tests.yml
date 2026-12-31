@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SECRET_KEY: ci-test-key-not-a-real-secret
-      DEBUG: "False"
+      DEBUG: "True"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
