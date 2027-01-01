@@ -45,7 +45,7 @@ def parse_nasdaq(text):
         if len(parts) < 7 or parts[3] == "Y":  # test issue
             continue
         symbol = parts[0].strip().upper()
-        if not symbol or "$" in symbol:
+        if not symbol or "$" in symbol or " " in symbol:
             continue
         rows.append({
             "symbol": symbol,
@@ -66,7 +66,7 @@ def parse_other(text):
             continue
         symbol = parts[0].strip().upper()
         exchange = EXCHANGE_CODES.get(parts[2].strip())
-        if not symbol or "$" in symbol or exchange is None:
+        if not symbol or "$" in symbol or " " in symbol or exchange is None:
             continue
         rows.append({
             "symbol": symbol,

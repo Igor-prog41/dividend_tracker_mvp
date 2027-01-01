@@ -208,6 +208,7 @@ class DirectoryParserTests(TestCase):
             "AAPL|Apple Inc.|Q|N|N|100|N|N\n"
             "QQQ|Invesco QQQ|G|N|N|100|Y|N\n"
             "TEST|Test Issue|Q|Y|N|100|N|N\n"
+            "File Creation Time: 1231202618:01|||||||\n"
         )
         rows = parse_nasdaq(text)
         self.assertEqual([r["symbol"] for r in rows], ["AAPL", "QQQ"])
@@ -250,3 +251,36 @@ class DirectoryParserTests(TestCase):
         self.assertEqual([r["symbol"] for r in rows], ["TD", "TQCD"])
         self.assertEqual(rows[0]["currency"], "CAD")
         self.assertEqual(rows[1]["security_type"], "etf")
+
+
+class DirectoryCommandTests(TestCase):
+    def test_load_is_idempotent_and_skips_when_fresh(self):
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        from apps.dividends.management.commands import load_ticker_directory
+        from apps.dividends.models import Security
+
+        nasdaq = (
+            "Symbol|Security Name|Market Category|Test Issue|"
+            "Financial Status|Round Lot Size|ETF|NextShares\n"
+            + "".join(
+                f"T{i}|Company {i}|Q|N|N|100|N|N\n" for i in range(1001))
+        )
+        other = (
+            "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|"
+            "Round Lot Size|Test Issue|NASDAQ Symbol\n"
+        )
+        with mock.patch.object(
+                load_ticker_directory, "fetch",
+                side_effect=[nasdaq, other]), \
+                mock.patch.object(
+                    load_ticker_directory, "parse_tmx", return_value=[]), \
+                mock.patch("urllib.request.urlopen") as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b""
+            call_command("load_ticker_directory")
+            self.assertEqual(Security.objects.count(), 1001)
+            # Fresh directory: second run skips the download entirely.
+            call_command("load_ticker_directory")
+            self.assertEqual(Security.objects.count(), 1001)
