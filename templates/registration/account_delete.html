@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Delete account — Dividend Tracker{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Delete account</h1>
+  <p>This deletes your account and your portfolio rows.
+  This cannot be undone.</p>
+  {% if error %}<p class="msg">{{ error }}</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <p><label>Confirm with your password
+      <input type="password" name="password" required></label></p>
+    <button type="submit" class="btn primary">Delete my account</button>
+    <a class="btn" href="{% url 'cabinet' %}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

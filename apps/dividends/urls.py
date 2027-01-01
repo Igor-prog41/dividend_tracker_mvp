@@ -1,4 +1,5 @@
 
+from django.contrib.auth import views as auth_views
 from django.urls import path
 from . import views
 urlpatterns = [
@@ -14,4 +15,10 @@ urlpatterns = [
          name="delete_position"),
     path("forecast/", views.forecast, name="forecast"),
     path("about/", views.about, name="about"),
+    path("account/password/",
+         auth_views.PasswordChangeView.as_view(
+             template_name="registration/password_change.html",
+             success_url="/cabinet/"),
+         name="password_change"),
+    path("account/delete/", views.delete_account, name="delete_account"),
 ]

@@ -284,3 +284,118 @@ class DirectoryCommandTests(TestCase):
             # Fresh directory: second run skips the download entirely.
             call_command("load_ticker_directory")
             self.assertEqual(Security.objects.count(), 1001)
+
+
+class DirectorySearchTests(TestCase):
+    def setUp(self):
+        from apps.dividends.models import Security
+        self.td_tsx = Security.objects.create(
+            symbol="TD", name="Toronto-Dominion Bank", exchange="TSX",
+            currency="CAD")
+        Security.objects.create(
+            symbol="TD", name="Toronto-Dominion Bank", exchange="NYSE",
+            currency="USD")
+        Security.objects.create(
+            symbol="TD.TO", name="Toronto-Dominion Bank", exchange="",
+            currency="CAD")
+
+    def test_search_shows_directory_rows_not_demo(self):
+        response = self.client.get("/cabinet/", {"q": "TD"})
+        self.assertContains(response, "TSX")
+        self.assertContains(response, "NYSE")
+        results = response.context["search_results"]
+        self.assertEqual(len(results), 2)
+
+    def test_exact_symbol_ranks_first(self):
+        from apps.dividends.models import Security
+        Security.objects.create(
+            symbol="AAA", name="Outdoor TD Holdings", exchange="NYSE",
+            currency="USD")
+        response = self.client.get("/cabinet/", {"q": "TD"})
+        results = response.context["search_results"]
+        self.assertEqual(results[0].symbol, "TD")
+        self.assertEqual(results[-1].symbol, "AAA")
+
+    def test_add_position_creates_row_once(self):
+        from apps.dividends.models import Position
+        self.client.post("/register/", {
+            "email": "a@example.com",
+            "password1": "Str0ng-pass-123",
+            "password2": "Str0ng-pass-123",
+        })
+        self.client.post("/cabinet/add/", {"security_id": self.td_tsx.id})
+        self.client.post("/cabinet/add/", {"security_id": self.td_tsx.id})
+        positions = Position.objects.filter(security=self.td_tsx)
+        self.assertEqual(positions.count(), 1)
+        self.assertEqual(positions.first().quantity, 1)
+
+    def test_guest_cannot_add(self):
+        from apps.dividends.models import Position
+        response = self.client.post(
+            "/cabinet/add/", {"security_id": self.td_tsx.id})
+        self.assertEqual(Position.objects.count(), 0)
+        self.assertRedirects(response, "/register/")
+
+
+class AccountTests(TestCase):
+    def register(self):
+        return self.client.post("/register/", {
+            "email": "a@example.com",
+            "password1": "Str0ng-pass-123",
+            "password2": "Str0ng-pass-123",
+        })
+
+    def test_change_password(self):
+        self.register()
+        response = self.client.post("/account/password/", {
+            "old_password": "Str0ng-pass-123",
+            "new_password1": "An0ther-pass-456",
+            "new_password2": "An0ther-pass-456",
+        })
+        self.assertRedirects(response, "/cabinet/")
+        self.client.post("/logout/")
+        response = self.client.post("/login/", {
+            "username": "a@example.com",
+            "password": "An0ther-pass-456",
+        })
+        self.assertRedirects(response, "/cabinet/")
+
+    def test_delete_account_needs_password(self):
+        from django.contrib.auth import get_user_model
+        self.register()
+        self.client.post("/account/delete/", {"password": "wrong"})
+        self.assertTrue(get_user_model().objects.exists())
+        response = self.client.post(
+            "/account/delete/", {"password": "Str0ng-pass-123"})
+        self.assertRedirects(response, "/")
+        self.assertFalse(get_user_model().objects.exists())
+
+
+class AddedRowTests(TestCase):
+    def test_added_security_in_main_table_and_quantity_editable(self):
+        from apps.dividends.models import Position, Security
+        sec = Security.objects.create(
+            symbol="FTS", name="Fortis", exchange="TSX", currency="CAD")
+        self.client.post("/register/", {
+            "email": "a@example.com",
+            "password1": "Str0ng-pass-123",
+            "password2": "Str0ng-pass-123",
+        })
+        self.client.post("/cabinet/add/", {"security_id": sec.id})
+        response = self.client.get("/cabinet/")
+        self.assertContains(response, "Fortis · TSX · CAD")
+        self.client.post(f"/cabinet/id:{sec.id}/quantity/",
+                         {"action": "set", "quantity": "25"})
+        self.assertEqual(
+            Position.objects.get(security=sec).quantity, 25)
+        self.client.post(f"/cabinet/id:{sec.id}/quantity/",
+                         {"action": "set", "quantity": "0"})
+        self.assertFalse(Position.objects.filter(security=sec).exists())
+
+    def test_home_redirects_signed_in_to_cabinet(self):
+        self.client.post("/register/", {
+            "email": "a@example.com",
+            "password1": "Str0ng-pass-123",
+            "password2": "Str0ng-pass-123",
+        })
+        self.assertRedirects(self.client.get("/"), "/cabinet/")

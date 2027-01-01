@@ -50,7 +50,7 @@ sits at the top, the position list below it.{% endcomment %}
         <td><strong>{{ p.symbol }}</strong><br><span class="muted small">{{ p.name }}</span></td>
         <td class="num">
           <form method="post" class="inline qty-form" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"
-                action="{% url 'change_quantity' p.symbol %}"
+                action="{% url 'change_quantity' p.form_id %}"
                 onsubmit="return this.quantity.value !== '0' || confirm('Remove {{ p.symbol }} from the portfolio?')">
             {% csrf_token %}
             <input type="text" name="quantity" value="{{ p.quantity }}"
@@ -63,7 +63,7 @@ sits at the top, the position list below it.{% endcomment %}
         </td>
         <td class="num">{{ p.price_label }}</td>
         <td class="num">{{ p.value }}</td>
-        <td class="num">{{ p.yield_pct }}%</td>
+        <td class="num">{{ p.yield_pct }}{% if p.yield_pct != "—" %}%{% endif %}</td>
         <td><span class="dot {{ p.next_status }}"></span>{{ p.next_date }} · {{ p.next_amount }}</td>
       </tr>
       {% endfor %}
@@ -75,6 +75,53 @@ sits at the top, the position list below it.{% endcomment %}
     <a class="btn primary" href="{% url 'forecast' %}">Forecast payouts</a>
   </div>
 </section>
+
+<section class="card" id="add-ticker">
+  <h2>Add a ticker</h2>
+  <form method="get" action="{% url 'cabinet' %}#add-ticker" class="inline"
+        style="display:flex;gap:8px;flex-wrap:wrap">
+    <input type="text" name="q" value="{{ query }}"
+           placeholder="Ticker or company name, e.g. TD or Fortis"
+           style="flex:1;min-width:200px" aria-label="Search tickers">
+    <button type="submit" class="btn">Search</button>
+  </form>
+  {% if query %}
+    {% if search_results %}
+    <div class="table-wrap">
+    <table class="positions">
+      <tbody>
+        {% for s in search_results %}
+        <tr>
+          <td><strong>{{ s.symbol }}</strong>
+              <span class="muted small">{{ s.exchange }} · {{ s.currency }}</span><br>
+              <span class="muted small">{{ s.name }}</span></td>
+          <td class="num">
+            <form method="post" action="{% url 'add_position' %}">
+              {% csrf_token %}
+              <input type="hidden" name="security_id" value="{{ s.id }}">
+              <button type="submit" class="btn small">Add</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">No ticker found for “{{ query }}” in the directory.</p>
+    {% endif %}
+  {% endif %}
+</section>
+
+{% if not is_guest %}
+<section class="card">
+  <h2>Account</h2>
+  <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="{% url 'password_change' %}">Change password</a>
+    <a class="btn" href="{% url 'delete_account' %}">Delete account</a>
+  </div>
+</section>
+{% endif %}
 
 <script>
   // Keep the scroll position across quantity changes: the form
@@ -94,6 +141,21 @@ sits at the top, the position list below it.{% endcomment %}
         }
       } catch (e) {}
     });
+    // A quantity typed but not confirmed with Enter/Set must not
+    // linger on screen: on blur without submit, restore the saved
+    // value so the field never shows an unsaved number.
+    document.querySelectorAll("form.qty-form input[name=quantity]")
+      .forEach(function (input) {
+        var saved = input.value;
+        input.addEventListener("focus", function () { saved = input.value; });
+        input.addEventListener("blur", function (event) {
+          // Clicking Set moves focus first; do not reset then, or
+          // the form submits the old value.
+          if (event.relatedTarget &&
+              event.relatedTarget.form === input.form) return;
+          input.value = saved;
+        });
+      });
     document.querySelectorAll("form.qty-form").forEach(function (f) {
       f.addEventListener("submit", function () {
         try { sessionStorage.setItem(KEY, String(window.scrollY)); }

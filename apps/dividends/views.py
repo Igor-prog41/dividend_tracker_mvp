@@ -4,6 +4,8 @@ from decimal import Decimal
 from math import ceil, log10
 
 from django.contrib.auth import login, logout
+from django.contrib import messages
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -260,6 +262,10 @@ def chart_geometry(payouts, months, start=None, bucket=None):
 
 
 def home(request):
+    # Signed-in users land in their cabinet; the guest/sign-in/
+    # register choice is only for visitors.
+    if request.user.is_authenticated:
+        return redirect("cabinet")
     return render(request, "home.html")
 
 
@@ -319,8 +325,52 @@ def cabinet(request):
             "next_amount": money(quantity * p["dividend"]),
             "next_status": "declared" if p["next_declared"] else "estimated",
         })
+    query = request.GET.get("q", "").strip()
+    search_results = []
+    if query:
+        # Rank: exact symbol first, then symbol prefix, then name
+        # matches. Without this, "TD" drowns in every company whose
+        # name merely contains the letters td.
+        search_results = list(
+            Security.objects.exclude(exchange="")
+            .filter(Q(symbol__istartswith=query) | Q(name__icontains=query))
+            .annotate(rank=Case(
+                When(symbol__iexact=query, then=Value(0)),
+                When(symbol__istartswith=query, then=Value(1)),
+                default=Value(2),
+                output_field=IntegerField(),
+            ))
+            .order_by("rank", "symbol", "exchange")[:20]
+        )
+    if request.user.is_authenticated:
+        # Directory positions join the main table; price and payout
+        # stay dashes until the provider import fills them, and
+        # they are not in the totals yet.
+        for pos in (
+            Position.objects.filter(user=request.user)
+            .exclude(security__exchange="")
+            .select_related("security")
+            .order_by("security__symbol", "security__exchange")
+        ):
+            sec = pos.security
+            positions.append({
+                "symbol": sec.symbol,
+                "name": f"{sec.name} · {sec.exchange} · {sec.currency}",
+                "quantity": pos.quantity,
+                "price_label": "—",
+                "value": "—",
+                "yield_pct": "—",
+                "next_date": "—",
+                "next_amount": "",
+                "next_status": "estimated",
+                "form_id": f"id:{sec.id}",
+            })
+    for p in positions:
+        p.setdefault("form_id", p["symbol"])
     context = {
         "positions": positions,
+        "query": query,
+        "search_results": search_results,
         "is_guest": not request.user.is_authenticated,
         "total_value": money(total_value),
         "total_year": money(total_year),
@@ -331,8 +381,27 @@ def cabinet(request):
     return render(request, "cabinet.html", context)
 
 
+@require_POST
 def add_position(request):
-    return HttpResponse("Add position")
+    """Add a directory security to the signed-in user's portfolio
+    with quantity 1. Price and payouts arrive with the provider
+    import (next step); until then the row shows dashes."""
+    if not request.user.is_authenticated:
+        messages.info(request, "Register or sign in to add tickers.")
+        return redirect("register")
+    security = Security.objects.filter(
+        id=request.POST.get("security_id")).exclude(exchange="").first()
+    if security is None:
+        return HttpResponse("Unknown ticker", status=404)
+    position, created = Position.objects.get_or_create(
+        user=request.user, security=security, defaults={"quantity": 1})
+    if created:
+        messages.success(
+            request, f"{security.symbol} ({security.exchange}) added.")
+    else:
+        messages.info(
+            request, f"{security.symbol} is already in your portfolio.")
+    return redirect("/cabinet/#add-ticker")
 
 
 @require_POST
@@ -341,6 +410,22 @@ def change_quantity(request, symbol):
     a number. Guests change the session combination, signed-in
     users change only their own Position row. Reaching zero
     removes the row (the template asks for confirmation)."""
+    if symbol.startswith("id:"):
+        if not request.user.is_authenticated:
+            return HttpResponse("Unknown ticker", status=404)
+        try:
+            quantity = int(request.POST.get("quantity", ""))
+        except ValueError:
+            return redirect("cabinet")
+        quantity = max(0, min(quantity, 1_000_000))
+        if quantity == 0:
+            Position.objects.filter(
+                user=request.user, security_id=symbol[3:]).delete()
+        else:
+            Position.objects.filter(
+                user=request.user, security_id=symbol[3:]
+            ).update(quantity=quantity)
+        return redirect("cabinet")
     symbol = symbol.upper()
     if symbol not in DEMO_BY_SYMBOL:
         return HttpResponse("Unknown ticker", status=404)
@@ -375,8 +460,13 @@ def change_quantity(request, symbol):
     return redirect("cabinet")
 
 
+@require_POST
 def delete_position(request, symbol):
-    return HttpResponse(f"Delete position: {symbol}")
+    """Remove an added directory position by security id."""
+    if request.user.is_authenticated:
+        Position.objects.filter(
+            user=request.user, security_id=symbol).delete()
+    return redirect("cabinet")
 
 
 def forecast(request):
@@ -418,3 +508,20 @@ def forecast(request):
 def about(request):
     """About the project: what it is, how it is built, disclaimer."""
     return render(request, "about.html")
+
+
+def delete_account(request):
+    """Delete the signed-in account after password confirmation.
+    Positions go with the user by cascade; securities stay."""
+    if not request.user.is_authenticated:
+        return redirect("login")
+    error = None
+    if request.method == "POST":
+        if request.user.check_password(request.POST.get("password", "")):
+            request.user.delete()
+            logout(request)
+            messages.success(request, "Your account has been deleted.")
+            return redirect("home")
+        error = "Wrong password."
+    return render(request, "registration/account_delete.html",
+                  {"error": error})
