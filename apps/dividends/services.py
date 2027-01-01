@@ -26,10 +26,9 @@ def security_needs_refresh(security, today=None):
         return True
     if not security.payouts.exists():
         return True
-    if not security.payouts.filter(ex_date__gt=today).exists():
-        # A payer without a future payout row is missing the
-        # declared payout; a non-payer will simply re-check.
-        return True
+    # Missing future payout alone does not make it stale within
+    # the same day: ETFs never have one from this provider, and
+    # re-asking on every cabinet open only hammers the source.
     return False
 
 

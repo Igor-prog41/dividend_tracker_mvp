@@ -34,7 +34,12 @@ def fetch_yfinance(security):
     import yfinance as yf
 
     ticker = yf.Ticker(yahoo_symbol(security))
-    history = ticker.history(period="5d", auto_adjust=False)
+    # One chart request carries price and dividend events. The
+    # separate dividends/info endpoints need a Yahoo crumb and
+    # are blocked from some datacenter addresses (Render got
+    # 401 Invalid Crumb), while the chart endpoint answers.
+    history = ticker.history(period="max", auto_adjust=False,
+                             actions=True)
     if history.empty:
         raise ValueError("No price history from provider")
     last_row = history.iloc[-1]
@@ -42,22 +47,22 @@ def fetch_yfinance(security):
     price_date = history.index[-1].date()
 
     payouts = []
-    dividends = ticker.dividends
-    if dividends is not None and not dividends.empty:
-        for stamp, amount in dividends.items():
+    if "Dividends" in history.columns:
+        dividend_rows = history[history["Dividends"] > 0]
+        for stamp, row in dividend_rows.iterrows():
             payouts.append({
                 "ex_date": stamp.date(),
                 "pay_date": None,
-                "amount": Decimal(str(amount)),
+                "amount": Decimal(str(row["Dividends"])),
                 "status": "historical",
             })
 
-    # Nearest declared payout: Yahoo exposes the ex-date and the
-    # annual rate. The per-payout amount is the annual rate over
-    # the payout frequency seen in history (4 for quarterly).
-    # This survives a recent dividend raise, where the last
-    # payments are not identical yet.
-    info = ticker.info or {}
+    # Nearest declared payout, best effort: info may be blocked,
+    # then the forecast estimates it from the pattern instead.
+    try:
+        info = ticker.info or {}
+    except Exception:
+        info = {}
     ex_ts = info.get("exDividendDate")
     rate = info.get("dividendRate")
     if ex_ts and rate and payouts:
