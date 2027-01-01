@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from .forms import LoginForm, RegistrationForm
 from .models import Position, Security
+from . import services
 
 # Demo data for step B. Replaced by database + provider import in step 2.
 # Same demo portfolio as the Android client. price_date is per ticker:
@@ -304,6 +305,8 @@ def logout_view(request):
 
 
 def cabinet(request):
+    if request.user.is_authenticated:
+        services.refresh_stale_positions(request.user)
     start = date.today().replace(day=1)
     quantities = current_quantities(request)
     positions, total_value, total_year = [], 0.0, 0.0
@@ -340,7 +343,7 @@ def cabinet(request):
                 default=Value(2),
                 output_field=IntegerField(),
             ))
-            .order_by("rank", "symbol", "exchange")[:20]
+            .order_by("rank", "symbol", "exchange")[:10]
         )
     if request.user.is_authenticated:
         # Directory positions join the main table; price and payout
@@ -350,10 +353,10 @@ def cabinet(request):
             Position.objects.filter(user=request.user)
             .exclude(security__exchange="")
             .select_related("security")
-            .order_by("security__symbol", "security__exchange")
+            .order_by("id")
         ):
             sec = pos.security
-            positions.append({
+            row = {
                 "symbol": sec.symbol,
                 "name": f"{sec.name} · {sec.exchange} · {sec.currency}",
                 "quantity": pos.quantity,
@@ -364,7 +367,33 @@ def cabinet(request):
                 "next_amount": "",
                 "next_status": "estimated",
                 "form_id": f"id:{sec.id}",
-            })
+            }
+            if sec.last_price is not None:
+                from datetime import date as _date
+                payouts = list(sec.payouts.order_by("ex_date"))
+                year_ago = _date.today().replace(
+                    year=_date.today().year - 1)
+                annual = sum(
+                    (p.amount for p in payouts if p.ex_date > year_ago),
+                    start=Decimal("0"))
+                row["price_label"] = (
+                    f"${sec.last_price:,.2f}"
+                    + (f" ({sec.price_date:%b %d})"
+                       if sec.price_date else ""))
+                row["value"] = f"${sec.last_price * pos.quantity:,.2f}"
+                if sec.last_price:
+                    row["yield_pct"] = (
+                        f"{annual / sec.last_price * 100:.1f}")
+                future = [p for p in payouts
+                          if p.ex_date > _date.today()]
+                if future:
+                    nxt = future[0]
+                    row["next_date"] = (
+                        f"{nxt.pay_date or nxt.ex_date:%b %d, %Y}")
+                    row["next_amount"] = (
+                        f"${nxt.amount * pos.quantity:,.2f}")
+                    row["next_status"] = nxt.status
+            positions.append(row)
     for p in positions:
         p.setdefault("form_id", p["symbol"])
     context = {
@@ -383,9 +412,8 @@ def cabinet(request):
 
 @require_POST
 def add_position(request):
-    """Add a directory security to the signed-in user's portfolio
-    with quantity 1. Price and payouts arrive with the provider
-    import (next step); until then the row shows dashes."""
+    """Add a directory security with quantity 1 and import its
+    price and payouts right away when they are not loaded yet."""
     if not request.user.is_authenticated:
         messages.info(request, "Register or sign in to add tickers.")
         return redirect("register")
@@ -393,8 +421,8 @@ def add_position(request):
         id=request.POST.get("security_id")).exclude(exchange="").first()
     if security is None:
         return HttpResponse("Unknown ticker", status=404)
-    position, created = Position.objects.get_or_create(
-        user=request.user, security=security, defaults={"quantity": 1})
+    position, created = services.add_security_to_portfolio(
+        request.user, security)
     if created:
         messages.success(
             request, f"{security.symbol} ({security.exchange}) added.")
@@ -417,14 +445,8 @@ def change_quantity(request, symbol):
             quantity = int(request.POST.get("quantity", ""))
         except ValueError:
             return redirect("cabinet")
-        quantity = max(0, min(quantity, 1_000_000))
-        if quantity == 0:
-            Position.objects.filter(
-                user=request.user, security_id=symbol[3:]).delete()
-        else:
-            Position.objects.filter(
-                user=request.user, security_id=symbol[3:]
-            ).update(quantity=quantity)
+        services.set_position_quantity(
+            request.user, symbol[3:], quantity)
         return redirect("cabinet")
     symbol = symbol.upper()
     if symbol not in DEMO_BY_SYMBOL:

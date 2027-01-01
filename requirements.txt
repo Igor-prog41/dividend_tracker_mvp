@@ -6,3 +6,4 @@ whitenoise
 psycopg[binary]
 dj-database-url
 openpyxl
+yfinance
