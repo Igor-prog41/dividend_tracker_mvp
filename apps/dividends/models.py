@@ -24,7 +24,7 @@ class Security(models.Model):
         ]
 
     symbol = models.CharField(max_length=20)  # e.g. TD.TO
-    name = models.CharField(max_length=200, blank=True)
+    name = models.CharField(max_length=255, blank=True)
     security_type = models.CharField(
         max_length=10, choices=SecurityType, default=SecurityType.STOCK
     )

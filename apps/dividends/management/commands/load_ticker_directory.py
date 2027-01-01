@@ -49,7 +49,7 @@ def parse_nasdaq(text):
             continue
         rows.append({
             "symbol": symbol,
-            "name": parts[1].strip(),
+            "name": parts[1].strip()[:200],
             "exchange": "NASDAQ",
             "security_type": "etf" if parts[6] == "Y" else "stock",
             "currency": "USD",
@@ -70,7 +70,7 @@ def parse_other(text):
             continue
         rows.append({
             "symbol": symbol,
-            "name": parts[1].strip(),
+            "name": parts[1].strip()[:200],
             "exchange": exchange,
             "security_type": "etf" if parts[4] == "Y" else "stock",
             "currency": "USD",
@@ -105,7 +105,7 @@ def parse_tmx(content):
             sector = row[header.get("Sector", -1)] if "Sector" in header else ""
             rows.append({
                 "symbol": symbol,
-                "name": str(name).strip(),
+                "name": str(name).strip()[:200],
                 "exchange": exchange,
                 "security_type": "etf" if sector == "ETP" else "stock",
                 "currency": "USD" if symbol.endswith(".U") else "CAD",
