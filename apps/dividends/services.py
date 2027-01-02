@@ -239,7 +239,10 @@ def estimate_payouts(security, months, today=None):
                     min(d.day, monthrange(year, month)[1]))
 
     declared_ex = {p.ex_date for p in declared}
-    ex = history[-1].ex_date
+    # Start one step before the last ex-date so a payout whose
+    # ex-date already passed but pay date is still ahead
+    # (TQCD ex Dec 31, pay Jan 8) is not skipped.
+    ex = add_months(history[-1].ex_date, -step_months)
     while True:
         ex = add_months(ex, step_months)
         pay = ex + timedelta(days=lag)
