@@ -47,3 +47,26 @@ class ServiceTests(TestCase):
         sec.dividends_checked_at = timezone.now() - timedelta(days=1)
         sec.save()
         self.assertTrue(security_needs_refresh(sec))  # checked yesterday
+
+
+class EstimateTests(TestCase):
+    def test_quarterly_pattern_estimates_yellow(self):
+        from datetime import date, timedelta
+        from decimal import Decimal
+        from apps.dividends.models import DividendPayout
+        from apps.dividends.services import estimate_payouts
+        sec = Security.objects.create(
+            symbol="TD", name="TD", exchange="TSX", currency="CAD")
+        today = date(2027, 1, 15)
+        for ex in [date(2026, 1, 9), date(2026, 4, 9),
+                   date(2026, 7, 10), date(2026, 10, 9)]:
+            DividendPayout.objects.create(
+                security=sec, ex_date=ex,
+                pay_date=ex + timedelta(days=22),
+                amount=Decimal("1.12"), currency="CAD",
+                status="historical", source="test")
+        upcoming = estimate_payouts(sec, 6, today=today)
+        self.assertTrue(upcoming)
+        self.assertEqual(upcoming[0]["status"], "estimated")
+        self.assertEqual(upcoming[0]["amount_per_share"], Decimal("1.12"))
+        self.assertEqual(upcoming[0]["date"], date(2027, 1, 31))

@@ -179,12 +179,12 @@ form input:focus { outline: 2px solid var(--accent); border-color: var(--accent)
 
 /* Fixed column widths: a long security name must not move the
    other columns or wrap the price onto two lines. */
-table.positions th:nth-child(1) { width: 24%; }
+table.positions th:nth-child(1) { width: 20%; }
 table.positions th:nth-child(2) { width: 16%; }
 table.positions th:nth-child(3) { width: 16%; }
 table.positions th:nth-child(4) { width: 13%; }
 table.positions th:nth-child(5) { width: 12%; }
-table.positions th:nth-child(6) { width: 18%; }
+table.positions th:nth-child(6) { width: 22%; }
 table.positions td.num, table.positions td:last-child { white-space: nowrap; }
 .security-name {
   display: block; overflow: hidden;

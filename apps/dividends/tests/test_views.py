@@ -71,25 +71,36 @@ class AuthTests(TestCase):
     def test_logout_requires_post(self):
         self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
 
+def seed_demo_directory():
+    from apps.dividends import services
+    for sym, exch, _qty in services.DEMO_PORTFOLIO:
+        Security.objects.get_or_create(
+            symbol=sym, exchange=exch,
+            defaults={"name": sym, "currency": "CAD"})
+
+
 class GuestTests(TestCase):
+    def setUp(self):
+        seed_demo_directory()
     def test_guest_quantity_lives_in_session_not_database(self):
         self.client.get(reverse("cabinet"))
         response = self.client.post(
-            reverse("change_quantity", args=["TD.TO"]), {"action": "inc"}
+            reverse("change_quantity", args=["TD"]), {"action": "set", "quantity": "51"}
         )
         self.assertRedirects(response, reverse("cabinet"))
         self.assertEqual(
-            self.client.session["guest_quantities"]["TD.TO"], 51
+            self.client.session["guest_quantities"]["TD"], 51
         )
         self.assertEqual(Position.objects.count(), 0)
 
     def test_guest_combination_carried_into_account(self):
         self.client.get(reverse("cabinet"))
         self.client.post(
-            reverse("change_quantity", args=["TD.TO"]), {"action": "inc"}
+            reverse("change_quantity", args=["TD"]), {"action": "set", "quantity": "51"}
         )
         self.client.post(
-            reverse("change_quantity", args=["VDY.TO"]), {"action": "dec"}
+            reverse("change_quantity", args=["VDY"]),
+            {"action": "set", "quantity": "99"},
         )
         response = self.client.post(
             reverse("register"),
@@ -105,37 +116,37 @@ class GuestTests(TestCase):
             p.security.symbol: p.quantity
             for p in Position.objects.filter(user=user)
         }
-        self.assertEqual(quantities["TD.TO"], 51)
-        self.assertEqual(quantities["VDY.TO"], 99)
+        self.assertEqual(quantities["TD"], 51)
+        self.assertEqual(quantities["VDY"], 99)
         self.assertEqual(len(quantities), 10)
 
     def test_guest_sets_quantity_by_typing(self):
         self.client.get(reverse("cabinet"))
         self.client.post(
-            reverse("change_quantity", args=["TD.TO"]),
+            reverse("change_quantity", args=["TD"]),
             {"action": "set", "quantity": "300"},
         )
         self.assertEqual(
-            self.client.session["guest_quantities"]["TD.TO"], 300
+            self.client.session["guest_quantities"]["TD"], 300
         )
         # Zero removes the row from the combination.
         self.client.post(
-            reverse("change_quantity", args=["TD.TO"]),
+            reverse("change_quantity", args=["TD"]),
             {"action": "set", "quantity": "0"},
         )
-        self.assertNotIn("TD.TO", self.client.session["guest_quantities"])
+        self.assertNotIn("TD", self.client.session["guest_quantities"])
         # Garbage input changes nothing.
         self.client.post(
-            reverse("change_quantity", args=["RY.TO"]),
+            reverse("change_quantity", args=["RY"]),
             {"action": "set", "quantity": "abc"},
         )
         self.assertEqual(
-            self.client.session["guest_quantities"]["RY.TO"], 40
+            self.client.session["guest_quantities"]["RY"], 40
         )
 
     def test_unknown_ticker_404(self):
         response = self.client.post(
-            reverse("change_quantity", args=["XXX.TO"]), {"action": "inc"}
+            reverse("change_quantity", args=["XXX"]), {"action": "inc"}
         )
         self.assertEqual(response.status_code, 404)
 
@@ -145,26 +156,27 @@ class IsolationTests(TestCase):
     def setUp(self):
         self.alice = make_user("alice@example.com")
         self.bob = make_user("bob@example.com")
-        self.td = Security.objects.create(symbol="TD.TO", name="TD")
-        self.ry = Security.objects.create(symbol="RY.TO", name="RY")
+        self.td = Security.objects.create(symbol="TD", name="TD", exchange="TSX")
+        self.ry = Security.objects.create(symbol="RY", name="RY", exchange="TSX")
         Position.objects.create(user=self.alice, security=self.td, quantity=51)
         Position.objects.create(user=self.bob, security=self.ry, quantity=41)
 
     def test_cabinet_shows_only_own_positions(self):
         self.client.force_login(self.alice)
         response = self.client.get(reverse("cabinet"))
-        self.assertContains(response, "TD.TO")
-        self.assertNotContains(response, "RY.TO")
+        self.assertContains(response, "TD · TSX")
+        self.assertNotContains(response, "RY · TSX")
 
         self.client.force_login(self.bob)
         response = self.client.get(reverse("cabinet"))
-        self.assertContains(response, "RY.TO")
-        self.assertNotContains(response, "TD.TO")
+        self.assertContains(response, "RY · TSX")
+        self.assertNotContains(response, "TD · TSX")
 
     def test_change_quantity_touches_only_own_row(self):
         self.client.force_login(self.alice)
         self.client.post(
-            reverse("change_quantity", args=["TD.TO"]), {"action": "inc"}
+            f"/cabinet/id:{self.td.id}/quantity/",
+            {"action": "set", "quantity": "52"},
         )
         self.assertEqual(
             Position.objects.get(user=self.alice, security=self.td).quantity,
@@ -179,20 +191,18 @@ class IsolationTests(TestCase):
             Position.objects.filter(user=self.bob, security=self.td).exists()
         )
 
-    def test_first_change_saves_demo_set_as_own_rows(self):
-        # A user registered before step V2 has no rows yet: the first
-        # quantity change saves the whole demo set as their own.
+    def test_demo_row_merges_into_directory_security(self):
         carol = make_user("carol@example.com")
+        demo = Security.objects.create(symbol="TD.TO", name="TD", exchange="")
+        Position.objects.create(user=carol, security=demo, quantity=51)
         self.client.force_login(carol)
-        self.client.post(
-            reverse("change_quantity", args=["TD.TO"]), {"action": "inc"}
-        )
+        self.client.get(reverse("cabinet"))
         quantities = {
             p.security.symbol: p.quantity
             for p in Position.objects.filter(user=carol)
         }
-        self.assertEqual(quantities["TD.TO"], 51)
-        self.assertEqual(len(quantities), 10)
+        self.assertEqual(quantities, {"TD": 51})
+        self.assertFalse(Security.objects.filter(symbol="TD.TO").exists())
 
 class DirectorySearchTests(TestCase):
     def setUp(self):
@@ -204,7 +214,7 @@ class DirectorySearchTests(TestCase):
             symbol="TD", name="Toronto-Dominion Bank", exchange="NYSE",
             currency="USD")
         Security.objects.create(
-            symbol="TD.TO", name="Toronto-Dominion Bank", exchange="",
+            symbol="TD", name="Toronto-Dominion Bank", exchange="",
             currency="CAD")
 
     def test_search_shows_directory_rows_not_demo(self):
@@ -231,9 +241,12 @@ class DirectorySearchTests(TestCase):
             "password1": "Str0ng-pass-123",
             "password2": "Str0ng-pass-123",
         })
-        self.client.post("/cabinet/add/", {"security_id": self.td_tsx.id})
-        self.client.post("/cabinet/add/", {"security_id": self.td_tsx.id})
-        positions = Position.objects.filter(security=self.td_tsx)
+        other = Security.objects.create(
+            symbol="XYZ", name="Example Corp", exchange="TSX",
+            currency="CAD")
+        self.client.post("/cabinet/add/", {"security_id": other.id})
+        self.client.post("/cabinet/add/", {"security_id": other.id})
+        positions = Position.objects.filter(security=other)
         self.assertEqual(positions.count(), 1)
         self.assertEqual(positions.first().quantity, 1)
 
