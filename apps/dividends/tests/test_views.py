@@ -4,7 +4,13 @@ Run with: python manage.py test
 """
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
+
+
+class CleanCacheTestCase(TestCase):
+    def setUp(self):
+        cache.clear()
 from django.urls import reverse
 
 from apps.dividends.models import Position, Security
@@ -19,7 +25,7 @@ def make_user(email):
     )
 
 
-class AuthTests(TestCase):
+class AuthTests(CleanCacheTestCase):
     def test_register_creates_user_and_logs_in(self):
         response = self.client.post(
             reverse("register"),
@@ -79,7 +85,7 @@ def seed_demo_directory():
             defaults={"name": sym, "currency": "CAD"})
 
 
-class GuestTests(TestCase):
+class GuestTests(CleanCacheTestCase):
     def setUp(self):
         seed_demo_directory()
     def test_guest_quantity_lives_in_session_not_database(self):
@@ -150,7 +156,7 @@ class GuestTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
-class IsolationTests(TestCase):
+class IsolationTests(CleanCacheTestCase):
     """Each user sees and changes only their own Position rows."""
 
     def setUp(self):
@@ -204,7 +210,7 @@ class IsolationTests(TestCase):
         self.assertEqual(quantities, {"TD": 51})
         self.assertFalse(Security.objects.filter(symbol="TD.TO").exists())
 
-class DirectorySearchTests(TestCase):
+class DirectorySearchTests(CleanCacheTestCase):
     def setUp(self):
         from apps.dividends.models import Security
         self.td_tsx = Security.objects.create(
@@ -257,7 +263,7 @@ class DirectorySearchTests(TestCase):
         self.assertEqual(Position.objects.count(), 0)
         self.assertRedirects(response, "/register/")
 
-class AccountTests(TestCase):
+class AccountTests(CleanCacheTestCase):
     def register(self):
         return self.client.post("/register/", {
             "email": "a@example.com",
@@ -290,7 +296,7 @@ class AccountTests(TestCase):
         self.assertRedirects(response, "/")
         self.assertFalse(get_user_model().objects.exists())
 
-class AddedRowTests(TestCase):
+class AddedRowTests(CleanCacheTestCase):
     def test_added_security_in_main_table_and_quantity_editable(self):
         from apps.dividends.models import Position, Security
         sec = Security.objects.create(
@@ -318,3 +324,14 @@ class AddedRowTests(TestCase):
             "password2": "Str0ng-pass-123",
         })
         self.assertRedirects(self.client.get("/"), "/cabinet/")
+
+
+class RateLimitTests(CleanCacheTestCase):
+    def test_login_throttled_after_limit(self):
+        from django.core.cache import cache
+        cache.clear()
+        for _ in range(10):
+            self.client.post("/login/", {"username": "x", "password": "y"})
+        response = self.client.post(
+            "/login/", {"username": "x", "password": "y"})
+        self.assertContains(response, "Too many attempts")

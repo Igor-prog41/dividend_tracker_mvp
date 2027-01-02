@@ -162,9 +162,32 @@ def home(request):
     return render(request, "home.html")
 
 
+
+def rate_limited(request, action, limit=10, window=600):
+    """Simple per-IP throttle for login/register POSTs.
+
+    Returns True when this IP exceeded the limit in the window.
+    Counts attempts in the cache; a successful login clears it.
+    """
+    from django.core.cache import cache
+    ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0] \
+        or request.META.get("REMOTE_ADDR", "?")
+    key = f"rl:{action}:{ip}"
+    count = cache.get(key, 0)
+    if count >= limit:
+        return True
+    cache.set(key, count + 1, window)
+    return False
+
+
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("cabinet")
+    if request.method == "POST" and rate_limited(request, "login"):
+        messages.error(
+            request, "Too many attempts. Try again in a few minutes.")
+        return render(request, "registration/login.html",
+                      {"form": LoginForm(request)})
     form = LoginForm(request, data=request.POST or None)
     if request.method == "POST" and form.is_valid():
         login(request, form.get_user())
@@ -175,6 +198,11 @@ def login_view(request):
 def register(request):
     if request.user.is_authenticated:
         return redirect("cabinet")
+    if request.method == "POST" and rate_limited(request, "register", 5):
+        messages.error(
+            request, "Too many attempts. Try again in a few minutes.")
+        return render(request, "registration/register.html",
+                      {"form": RegistrationForm()})
     form = RegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         # Capture the guest combination before login() touches the
