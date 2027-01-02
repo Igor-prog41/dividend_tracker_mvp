@@ -25,6 +25,12 @@ sits at the top, the position list below it.{% endcomment %}
   </div>
   <div class="actions">
     <a class="btn primary" href="{% url 'forecast' %}">Forecast payouts</a>
+    <span style="margin-left:auto">
+      <a class="btn small"
+         href="?currency={% if currency == 'CAD' %}USD{% else %}CAD{% endif %}"
+         title="Switch totals currency">{{ currency }} ⇄</a>
+      <span class="muted small">{{ fx_label }}</span>
+    </span>
   </div>
 </section>
 

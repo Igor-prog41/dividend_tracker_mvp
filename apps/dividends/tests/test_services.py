@@ -70,3 +70,26 @@ class EstimateTests(TestCase):
         self.assertEqual(upcoming[0]["status"], "estimated")
         self.assertEqual(upcoming[0]["amount_per_share"], Decimal("1.12"))
         self.assertEqual(upcoming[0]["date"], date(2027, 1, 31))
+
+
+class CurrencyTests(TestCase):
+    def test_convert_both_ways(self):
+        from decimal import Decimal
+        from apps.dividends.services import convert
+        rate = Decimal("1.45")
+        self.assertEqual(
+            convert(Decimal("100"), "USD", "CAD", rate),
+            Decimal("145.00"))
+        self.assertAlmostEqual(
+            float(convert(Decimal("145"), "CAD", "USD", rate)), 100.0)
+        self.assertEqual(
+            convert(Decimal("100"), "CAD", "CAD", rate),
+            Decimal("100"))
+        self.assertEqual(
+            convert(Decimal("100"), "USD", "CAD", None),
+            Decimal("100"))
+
+    def test_currency_toggle_sticks_in_session(self):
+        seed = self.client.get("/cabinet/", {"currency": "USD"})
+        self.assertEqual(self.client.session["display_currency"], "USD")
+        self.assertContains(seed, "rate")

@@ -199,6 +199,18 @@ def logout_view(request):
     return redirect("home")
 
 
+
+def display_currency(request):
+    """CAD/USD toggle, kept in the session. Returns
+    (currency, rate, rate_date)."""
+    chosen = request.GET.get("currency", "").upper()
+    if chosen in ("CAD", "USD"):
+        request.session["display_currency"] = chosen
+    currency = request.session.get("display_currency", "CAD")
+    rate, rate_date = services.usd_cad_rate()
+    return currency, rate, rate_date
+
+
 def cabinet(request):
     if request.user.is_authenticated:
         services.merge_demo_positions(request.user)
@@ -214,11 +226,14 @@ def cabinet(request):
         quantities = guest_quantities(request)
         rows = [(sec, quantities.get(sec.symbol, qty))
                 for sec, qty in services.demo_securities()]
+    currency, rate, rate_date = display_currency(request)
     positions, total_value, total_year = [], Decimal("0"), Decimal("0")
     for sec, quantity in rows:
         if quantity <= 0:
             continue
-        annual = services.annual_dividend_per_share(sec) * quantity
+        annual = services.convert(
+            services.annual_dividend_per_share(sec) * quantity,
+            sec.currency, currency, rate)
         row = {
             "symbol": sec.symbol,
             "name": f"{sec.name} · {sec.exchange} · {sec.currency}",
@@ -233,7 +248,8 @@ def cabinet(request):
                        else sec.symbol,
         }
         if sec.last_price is not None:
-            value = sec.last_price * quantity
+            value = services.convert(
+                sec.last_price * quantity, sec.currency, currency, rate)
             total_value += value
             total_year += annual
             row["price_label"] = (
@@ -241,11 +257,13 @@ def cabinet(request):
                 + (f" ({sec.price_date:%b %d})" if sec.price_date else ""))
             row["value"] = money(value)
             if sec.last_price:
-                row["yield_pct"] = f"{annual / quantity / sec.last_price * 100:.1f}" if quantity else "—"
+                row["yield_pct"] = f"{services.annual_dividend_per_share(sec) / sec.last_price * 100:.1f}"
         nxt = services.next_payout(sec)
         if nxt:
             row["next_date"] = f"{nxt['date']:%b %d, %Y}"
-            row["next_amount"] = money(nxt["amount_per_share"] * quantity)
+            row["next_amount"] = money(services.convert(
+                nxt["amount_per_share"] * quantity,
+                sec.currency, currency, rate))
             row["next_status"] = nxt["status"]
         positions.append(row)
     query = request.GET.get("q", "").strip()
@@ -272,6 +290,10 @@ def cabinet(request):
         "total_yield": (
             f"{total_year / total_value * 100:.1f}%" if total_value else "—"
         ),
+        "currency": currency,
+        "fx_label": (
+            f"rate {rate:.4f} ({rate_date:%b %d})" if rate
+            else "USD/CAD rate unavailable"),
     }
     return render(request, "cabinet.html", context)
 
@@ -360,6 +382,7 @@ def forecast(request):
         quantities = guest_quantities(request)
         rows = [(sec, quantities.get(sec.symbol, qty))
                 for sec, qty in services.demo_securities()]
+    currency, rate, rate_date = display_currency(request)
     payouts = []
     for sec, quantity in rows:
         if quantity <= 0:
@@ -376,7 +399,9 @@ def forecast(request):
                 "symbol": sec.symbol,
                 "date": payout["date"],
                 "month_offset": month_offset,
-                "amount": float(payout["amount_per_share"] * quantity),
+                "amount": float(services.convert(
+                    payout["amount_per_share"] * quantity,
+                    sec.currency, currency, rate)),
                 "status": payout["status"],
             })
     payouts.sort(key=lambda x: (x["date"], x["symbol"]))
@@ -404,6 +429,10 @@ def forecast(request):
                          if months == 12 else None),
         "month_cards": month_cards,
         "total": money(sum(p["amount"] for p in payouts)),
+        "currency": currency,
+        "fx_label": (
+            f"rate {rate:.4f} ({rate_date:%b %d})" if rate
+            else "USD/CAD rate unavailable"),
     }
     return render(request, "forecast.html", context)
 

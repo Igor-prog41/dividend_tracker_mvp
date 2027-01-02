@@ -13,7 +13,12 @@
   <p class="legend">
     <span class="dot declared"></span> Declared
     <span class="dot estimated"></span> Estimated from history
-    <span class="muted">· Total for the period: {{ total }}</span>
+    <span class="muted">· Total for the period: {{ total }} {{ currency }}</span>
+    <a class="btn small{% if currency == 'CAD' %} primary{% endif %}"
+       href="?months={{ months }}&currency=CAD">CAD</a>
+    <a class="btn small{% if currency == 'USD' %} primary{% endif %}"
+       href="?months={{ months }}&currency=USD">USD</a>
+    <span class="muted small">{{ fx_label }}</span>
   </p>
 
   {% comment %}Calendar-axis chart, geometry computed in views.py:

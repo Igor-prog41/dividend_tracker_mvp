@@ -206,9 +206,9 @@ def estimate_payouts(security, months, today=None):
     gaps = [(b.ex_date - a.ex_date).days
             for a, b in zip(recent, recent[1:])]
     gap_days = median(gaps)
-    if gap_days < 20:      # monthly
+    if gap_days < 45:      # monthly (28-35 day gaps)
         step_months = 1
-    elif gap_days < 60:    # bimonthly, rare
+    elif gap_days < 75:    # bimonthly, rare
         step_months = 2
     elif gap_days < 150:   # quarterly
         step_months = 3
@@ -227,7 +227,10 @@ def estimate_payouts(security, months, today=None):
 
     lags = [(p.pay_date - p.ex_date).days for p in recent
             if p.pay_date]
-    lag = int(median(lags)) if lags else 21
+    # No pay dates in the chart feed: ETFs pay about a week
+    # after ex-date, stocks about three weeks.
+    default_lag = 8 if security.security_type == "etf" else 21
+    lag = int(median(lags)) if lags else default_lag
 
     def add_months(d, n):
         total = d.year * 12 + (d.month - 1) + n
@@ -261,3 +264,48 @@ def next_payout(security, today=None):
         if payout["date"] >= today:
             return payout
     return None
+
+
+def usd_cad_rate():
+    """USD/CAD rate with its date, cached for a day.
+
+    Returns (rate, rate_date) or (None, None) when the provider
+    is unreachable; the cabinet then shows native currencies
+    and says the rate is unavailable instead of inventing one.
+    """
+    from decimal import Decimal
+
+    from django.core.cache import cache
+    cached = cache.get("usd_cad_rate")
+    if cached:
+        return cached
+    try:
+        import requests
+        response = requests.get(
+            "https://query1.finance.yahoo.com/v8/finance/chart/"
+            "USDCAD=X",
+            params={"range": "5d", "interval": "1d"},
+            headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+        response.raise_for_status()
+        meta = response.json()["chart"]["result"][0]["meta"]
+        from datetime import datetime, timezone as dt_timezone
+        rate = Decimal(str(meta["regularMarketPrice"]))
+        from zoneinfo import ZoneInfo
+        rate_date = datetime.fromtimestamp(
+            meta["regularMarketTime"], tz=dt_timezone.utc).astimezone(
+            ZoneInfo("America/Edmonton")).date()
+    except Exception:
+        return None, None
+    cache.set("usd_cad_rate", (rate, rate_date), 60 * 60 * 12)
+    return rate, rate_date
+
+
+def convert(amount, from_currency, to_currency, rate):
+    """Convert between CAD and USD at the USD/CAD rate."""
+    if amount is None or from_currency == to_currency or rate is None:
+        return amount
+    if from_currency == "USD" and to_currency == "CAD":
+        return amount * rate
+    if from_currency == "CAD" and to_currency == "USD":
+        return amount / rate
+    return amount
