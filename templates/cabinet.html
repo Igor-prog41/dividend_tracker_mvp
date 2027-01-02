@@ -47,11 +47,11 @@ sits at the top, the position list below it.{% endcomment %}
     <tbody>
       {% for p in positions %}
       <tr id="row-{{ p.symbol }}">
-        <td><strong>{{ p.symbol }}</strong><br><span class="muted small">{{ p.name }}</span></td>
+        <td><strong>{{ p.symbol }}</strong><br><span class="muted small security-name" title="{{ p.name }}">{{ p.name }}</span></td>
         <td class="num">
           <form method="post" class="inline qty-form" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"
                 action="{% url 'change_quantity' p.form_id %}"
-                onsubmit="return this.quantity.value !== '0' || confirm('Remove {{ p.symbol }} from the portfolio?')">
+                onsubmit="return (this.quantity.value.trim() !== '0' && this.quantity.value.trim() !== '') || confirm('Remove {{ p.symbol }} from the portfolio?')">
             {% csrf_token %}
             <input type="text" name="quantity" value="{{ p.quantity }}"
                    inputmode="numeric" pattern="[0-9]*"

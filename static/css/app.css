@@ -115,7 +115,7 @@ a:hover { text-decoration: underline; }
 
 /* Tables */
 .table-wrap { overflow-x: auto; }
-table.positions { width: 100%; border-collapse: collapse; margin-top: 12px; }
+table.positions { width: 100%; border-collapse: collapse; margin-top: 12px; table-layout: fixed; }
 table.positions th, table.positions td {
   text-align: left; padding: 10px 8px;
   border-bottom: 1px solid var(--border); vertical-align: top;
@@ -176,3 +176,18 @@ form input:focus { outline: 2px solid var(--accent); border-color: var(--accent)
   .chart-wide { display: none; }
   .chart-narrow { display: block; }
 }
+
+/* Fixed column widths: a long security name must not move the
+   other columns or wrap the price onto two lines. */
+table.positions th:nth-child(1) { width: 24%; }
+table.positions th:nth-child(2) { width: 16%; }
+table.positions th:nth-child(3) { width: 16%; }
+table.positions th:nth-child(4) { width: 13%; }
+table.positions th:nth-child(5) { width: 12%; }
+table.positions th:nth-child(6) { width: 18%; }
+table.positions td.num, table.positions td:last-child { white-space: nowrap; }
+.security-name {
+  display: block; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+table.positions th, table.positions td { box-sizing: border-box; }

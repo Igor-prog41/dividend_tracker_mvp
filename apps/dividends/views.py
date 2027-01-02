@@ -441,8 +441,9 @@ def change_quantity(request, symbol):
     if symbol.startswith("id:"):
         if not request.user.is_authenticated:
             return HttpResponse("Unknown ticker", status=404)
+        raw = request.POST.get("quantity", "").strip()
         try:
-            quantity = int(request.POST.get("quantity", ""))
+            quantity = int(raw) if raw else 0
         except ValueError:
             return redirect("cabinet")
         services.set_position_quantity(
@@ -454,8 +455,9 @@ def change_quantity(request, symbol):
     quantities = current_quantities(request)
     action = request.POST.get("action")
     if action == "set":
+        raw = request.POST.get("quantity", "").strip()
         try:
-            quantity = int(request.POST.get("quantity", ""))
+            quantity = int(raw) if raw else 0
         except ValueError:
             return redirect("cabinet")
         quantity = max(0, min(quantity, 1_000_000))

@@ -28,63 +28,43 @@ def yahoo_symbol(security):
 def fetch_yfinance(security):
     """Return {'price', 'price_date', 'payouts'} or raise.
 
-    payouts: list of dicts with ex_date, pay_date (or None),
-    amount (Decimal), status ('historical' or 'declared').
+    Direct chart API request: price and dividend events in one
+    answer, no crumb needed. The yfinance library endpoints for
+    dividends/info are blocked from some datacenter addresses
+    (Render got 401 Invalid Crumb), the chart endpoint answers.
+    Declared payouts are not in this feed; the forecast
+    estimates the next payout from the pattern, and agents
+    will add declared payouts from issuer announcements.
     """
-    import yfinance as yf
+    import requests
 
-    ticker = yf.Ticker(yahoo_symbol(security))
-    # One chart request carries price and dividend events. The
-    # separate dividends/info endpoints need a Yahoo crumb and
-    # are blocked from some datacenter addresses (Render got
-    # 401 Invalid Crumb), while the chart endpoint answers.
-    history = ticker.history(period="max", auto_adjust=False,
-                             actions=True)
-    if history.empty:
-        raise ValueError("No price history from provider")
-    last_row = history.iloc[-1]
-    price = Decimal(str(round(float(last_row["Close"]), 4)))
-    price_date = history.index[-1].date()
+    response = requests.get(
+        "https://query1.finance.yahoo.com/v8/finance/chart/"
+        + yahoo_symbol(security),
+        params={"range": "max", "interval": "1d", "events": "div"},
+        headers={"User-Agent": "Mozilla/5.0"},
+        timeout=20,
+    )
+    response.raise_for_status()
+    result = response.json()["chart"]["result"][0]
+    meta = result["meta"]
+    price = Decimal(str(meta["regularMarketPrice"]))
+    price_date = datetime.fromtimestamp(
+        meta["regularMarketTime"], tz=timezone.utc).date()
 
     payouts = []
-    if "Dividends" in history.columns:
-        dividend_rows = history[history["Dividends"] > 0]
-        for stamp, row in dividend_rows.iterrows():
-            payouts.append({
-                "ex_date": stamp.date(),
-                "pay_date": None,
-                "amount": Decimal(str(row["Dividends"])),
-                "status": "historical",
-            })
-
-    # Nearest declared payout, best effort: info may be blocked,
-    # then the forecast estimates it from the pattern instead.
-    try:
-        info = ticker.info or {}
-    except Exception:
-        info = {}
-    ex_ts = info.get("exDividendDate")
-    rate = info.get("dividendRate")
-    if ex_ts and rate and payouts:
-        ex_date = datetime.fromtimestamp(ex_ts, tz=timezone.utc).date()
-        if ex_date > date.today():
-            year_ago = date.today().replace(year=date.today().year - 1)
-            frequency = max(1, sum(
-                1 for p in payouts if p["ex_date"] > year_ago))
-            amount = (Decimal(str(rate)) / frequency).quantize(
-                Decimal("0.000001"))
-            pay_ts = info.get("dividendDate")
-            payouts.append({
-                "ex_date": ex_date,
-                "pay_date": (
-                    datetime.fromtimestamp(pay_ts, tz=timezone.utc).date()
-                    if pay_ts else None
-                ),
-                "amount": amount,
-                "status": "declared",
-            })
-
-    return {"price": price, "price_date": price_date, "payouts": payouts}
+    dividends = (result.get("events") or {}).get("dividends") or {}
+    for event in dividends.values():
+        payouts.append({
+            "ex_date": datetime.fromtimestamp(
+                event["date"], tz=timezone.utc).date(),
+            "pay_date": None,
+            "amount": Decimal(str(event["amount"])),
+            "status": "historical",
+        })
+    payouts.sort(key=lambda p: p["ex_date"])
+    return {"price": price, "price_date": price_date,
+            "payouts": payouts}
 
 
 def import_security_data(security, fetch=fetch_yfinance):

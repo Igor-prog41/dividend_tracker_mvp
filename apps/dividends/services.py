@@ -17,12 +17,15 @@ def security_needs_refresh(security, today=None):
     """A security is stale when it was not checked today, or a
     field the cabinet needs is still empty: no price, no payout
     history, or no future payout for a payer."""
-    today = today or date.today()
+    from django.utils import timezone as dj_timezone
+    today = today or dj_timezone.localdate()
     if security.last_price is None:
         return True
     if security.dividends_checked_at is None:
         return True
-    if security.dividends_checked_at.date() < today:
+    checked_local = dj_timezone.localtime(
+        security.dividends_checked_at).date()
+    if checked_local < today:
         return True
     if not security.payouts.exists():
         return True
